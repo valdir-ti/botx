@@ -1,0 +1,17 @@
+flask
+celery
+gevent
+python-dotenv==0.15.0
+google-generativeai
+python-gitlab
+GitPython
+redis
+gunicorn==21.2.0
+flask_cors
+raven[flask]
+flower
+Flask-WTF
+Flask-Caching
+python-decouple==3.4
+sentry-sdk
+google-cloud-aiplatform

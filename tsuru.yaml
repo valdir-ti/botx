@@ -1,0 +1,7 @@
+healthcheck:
+  path: /healthcheck
+  allowed_failures: 5
+  use_in_router: true
+  method: GET
+  status: 200
+  match: .*WORKING.*

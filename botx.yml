@@ -1,0 +1,114 @@
+stages:
+  - check_changes
+  - webhook
+
+check-changes:
+  stage: check_changes
+  image: python:3.11-slim
+  script:
+    - |
+      BASE_BRANCH="origin/master"
+      git fetch origin master
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+          if [ "$CI_COMMIT_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            echo "Commit intermediário no MR detectado. Pulando botx-webhook."
+            exit 0
+          fi
+
+          echo "Abertura ou atualização de MR detectada."
+          NUM_COMMITS=$(git rev-list --count $BASE_BRANCH..HEAD)
+          CHANGED_FILES=$(git diff $BASE_BRANCH HEAD --name-only)
+      fi
+
+      echo "Arquivos modificados detectados:"
+      echo "$CHANGED_FILES"
+      DIRECTORIES=("src/" "showComponents/" "show/" "app/" "/")
+      CHANGES_FOUND=false
+
+      for DIR in "${DIRECTORIES[@]}"; do
+        if echo "$CHANGED_FILES" | grep -q "^$DIR"; then
+          echo "Arquivos modificados na pasta $DIR:"
+          echo "$CHANGED_FILES"
+          CHANGES_FOUND=true
+        fi
+      done
+
+      EXTENSIONS=("js" "ts" "py" "go" "tsx" "jsx")
+      DETECTED_FILE_TYPES=()
+
+      for EXT in "${EXTENSIONS[@]}"; do
+        if echo "$CHANGED_FILES" | grep -q "\.$EXT$"; then
+          echo "Arquivos modificados com a extensão .$EXT:"
+          echo "$CHANGED_FILES"
+          DETECTED_FILE_TYPES+=("$EXT")
+        fi
+      done
+
+      if [ "$CHANGES_FOUND" = false ]; then
+          echo "Nenhuma mudança detectada nas pastas monitoradas."
+          exit 0
+      fi
+
+      if [ ${#DETECTED_FILE_TYPES[@]} -eq 0 ]; then
+          echo "Nenhuma mudança detectada com as extensões monitoradas. Pulando o estágio."
+          exit 0
+      fi
+
+      echo "${DETECTED_FILE_TYPES[@]}" > file_types.list
+  artifacts:
+    paths:
+      - file_types.list
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000"'
+      when: always
+    - when: never
+
+botx-webhook:
+  stage: webhook
+  image: python:3.11-slim
+  needs:
+    - check-changes
+  before_script:
+    - export WEBHOOK_URL="${BOTX_WEBHOOK_URL:?Defina BOTX_WEBHOOK_URL nas variáveis do CI (ex.: https://seu-bot/gitlab-webhook)}"
+    - export FILES=$(git diff HEAD~20 HEAD --name-only)
+  script:
+    - |
+      if [ "$CI_COMMIT_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+          echo "Commit intermediário no MR detectado. Pulando botx-webhook."
+          exit 0
+      fi
+    - |
+      if [ ! -s file_types.list ]; then
+          echo "Nenhuma mudança detectada. Pulando o estágio botx-webhook."
+          exit 0
+      fi
+    - pip install requests
+    - |
+      python - <<EOF
+      import requests
+      import json
+      import os
+
+      with open('file_types.list', 'r') as f:
+          file_types = f.read().splitlines()
+
+      data = {
+        "event": os.getenv("CI_PIPELINE_SOURCE"),
+        "project_id": os.getenv("CI_PROJECT_ID"),
+        "author": os.getenv("CI_COMMIT_AUTHOR"),
+        "merge_request_iid": os.getenv("CI_MERGE_REQUEST_IID"),
+        "title": os.getenv("CI_MERGE_REQUEST_TITLE"),
+        "description": os.getenv("CI_MERGE_REQUEST_DESCRIPTION"),
+        "files": os.getenv("FILES").split("\n"),
+        "file_types": file_types
+      }
+
+      headers = {"Content-Type": "application/json"}
+      webhook_url = os.getenv("WEBHOOK_URL")
+
+      requests.post(webhook_url, headers=headers, data=json.dumps(data))
+      EOF
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000"'
+      when: always
+    - when: never

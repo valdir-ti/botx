@@ -1,0 +1,9 @@
+stages:
+  - verify
+
+verify:
+  stage: verify
+  image: python:3.11-slim
+  script:
+    - python -m pip install -r requirements.txt
+    - python -m compileall -q app

@@ -1,0 +1,13 @@
+.venv
+migrations
+__pycache__
+.idx
+.env
+node_modules/
+devserver.sh
+db.sqlite3
+db/db.sqlite3
+credentials/*
+credentials/credentials.json
+
+tests/credentials/credentials.json

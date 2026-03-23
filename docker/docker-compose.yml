@@ -1,0 +1,55 @@
+version: '3.9'
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    working_dir: /app/app
+    command: python app.py
+    ports:
+      - "8888:8888"
+      - "8889:8889"
+    environment:
+      - ENVIRONMENT=local
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GITLAB_WEBHOOK_SECRET=${GITLAB_WEBHOOK_SECRET}
+      - GITLAB_URL=${GITLAB_URL}
+      - GITLAB_ACCESS_TOKEN=${GITLAB_ACCESS_TOKEN}
+      - GITLAB_SSL_VERIFY=${GITLAB_SSL_VERIFY}
+      - SENTRY_DNS=${SENTRY_DNS}
+    volumes:
+      - ../app:/app/app
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    working_dir: /app/app
+    command: celery -A worker.celery_config.celery worker --loglevel=debug
+    environment:
+      - ENVIRONMENT=local
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GITLAB_WEBHOOK_SECRET=${GITLAB_WEBHOOK_SECRET}
+      - GITLAB_URL=${GITLAB_URL}
+      - GITLAB_ACCESS_TOKEN=${GITLAB_ACCESS_TOKEN}
+      - GITLAB_SSL_VERIFY=${GITLAB_SSL_VERIFY}
+      - SENTRY_DNS=${SENTRY_DNS}
+    volumes:
+      - ../app:/app/app
+    depends_on:
+      - redis
+    restart: unless-stopped
